@@ -1,0 +1,1719 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Web 文件管理器 · 真实文件</title>
+<style>
+:root{
+  --bg:#f4f6f9; --panel:#fff; --border:#e2e6ec; --text:#1f2430; --text-dim:#737d8c;
+  --accent:#2f6feb; --accent-soft:#e7f0ff; --hover:#f1f3f7; --danger:#e5484d;
+  --shadow:0 12px 40px rgba(15,23,42,.18);
+}
+[data-theme="dark"]{
+  --bg:#0f1216; --panel:#171b21; --border:#262c35; --text:#e4e8ee; --text-dim:#8b95a5;
+  --accent:#4b8bf5; --accent-soft:#1b2740; --hover:#1f252d; --danger:#ef5f63;
+  --shadow:0 12px 40px rgba(0,0,0,.6);
+}
+*{box-sizing:border-box;}
+html,body{height:100%;margin:0;}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  background:var(--bg);color:var(--text);font-size:14px;
+  transition:background .2s,color .2s;overflow:hidden;
+}
+button{font-family:inherit;}
+
+/* ---------- SVG 图标 ---------- */
+/* 默认尺寸作为兜底，具体场景再覆盖 */
+.ic{display:inline-block;vertical-align:middle;flex-shrink:0;width:16px;height:16px;}
+
+.logo .ic{width:20px;height:20px;}
+.search-icon .ic{width:15px;height:15px;}
+.btn .ic{width:15px;height:15px;}
+.icon-btn .ic{width:16px;height:16px;}
+.search-clear .ic{width:13px;height:13px;}
+.ti-arrow .ic{width:12px;height:12px;}
+.ti-icon .ic{width:15px;height:15px;}
+.fi-icon .ic{width:20px;height:20px;}
+.file-list.grid .fi-icon .ic{width:36px;height:36px;}
+.ctx-icon .ic{width:15px;height:15px;}
+.modal-icon .ic{width:20px;height:20px;}
+.big-icon .ic{width:64px;height:64px;}
+
+/* ---------- 布局 ---------- */
+.app{display:flex;flex-direction:column;height:100vh;}
+
+.topbar{
+  height:56px;flex-shrink:0;display:flex;align-items:center;gap:14px;
+  padding:0 16px;background:var(--panel);border-bottom:1px solid var(--border);
+}
+.logo{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px;white-space:nowrap;}
+.search-wrap{flex:1;max-width:560px;margin:0 auto;position:relative;display:flex;align-items:center;}
+.search-wrap input{
+  width:100%;height:36px;border-radius:18px;border:1px solid var(--border);
+  background:var(--bg);color:var(--text);padding:0 36px;outline:none;font-size:13px;
+  transition:border-color .15s,box-shadow .15s;
+}
+.search-wrap input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);}
+.search-wrap input:disabled{opacity:.5;cursor:not-allowed;}
+.search-icon{position:absolute;left:12px;opacity:.55;display:flex;align-items:center;pointer-events:none;}
+.search-clear{
+  position:absolute;right:6px;width:26px;height:26px;border-radius:50%;border:none;
+  background:transparent;color:var(--text-dim);cursor:pointer;display:none;
+  align-items:center;justify-content:center;
+}
+.search-clear.show{display:flex;}
+.search-clear:hover{background:var(--hover);color:var(--text);}
+.top-actions{display:flex;gap:8px;}
+
+.body{flex:1;display:flex;overflow:hidden;}
+
+.sidebar{
+  width:242px;flex-shrink:0;background:var(--panel);border-right:1px solid var(--border);
+  overflow-y:auto;padding:10px 8px;
+}
+.sidebar-title{
+  font-size:11px;letter-spacing:.08em;color:var(--text-dim);
+  padding:6px 10px 8px;text-transform:uppercase;
+}
+.tree-item{
+  display:flex;align-items:center;gap:6px;padding:6px 10px;border-radius:8px;
+  cursor:pointer;font-size:13px;color:var(--text);user-select:none;
+  white-space:nowrap;overflow:hidden;
+}
+.tree-item:hover{background:var(--hover);}
+.tree-item.active{background:var(--accent-soft);color:var(--accent);font-weight:600;}
+.ti-arrow{width:14px;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;color:var(--text-dim);}
+.ti-icon{display:inline-flex;align-items:center;justify-content:center;color:var(--text-dim);}
+.tree-item.active .ti-icon{color:var(--accent);}
+.ti-name{overflow:hidden;text-overflow:ellipsis;}
+.tree-empty{font-size:11.5px;color:var(--text-dim);padding:4px 10px 4px 30px;opacity:.7;}
+
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden;min-width:0;}
+
+.toolbar{
+  display:flex;align-items:center;gap:8px;padding:10px 16px;flex-wrap:wrap;
+  background:var(--panel);border-bottom:1px solid var(--border);
+}
+.spacer{flex:1;}
+
+.btn{
+  height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--border);
+  background:var(--panel);color:var(--text);cursor:pointer;font-size:13px;
+  display:inline-flex;align-items:center;gap:6px;transition:.15s;white-space:nowrap;
+}
+.btn:hover:not(:disabled){background:var(--hover);border-color:var(--text-dim);}
+.btn:disabled{opacity:.4;cursor:not-allowed;}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;}
+.btn.primary:hover:not(:disabled){filter:brightness(1.08);background:var(--accent);}
+.btn.icon{width:34px;padding:0;justify-content:center;}
+.btn.big{height:44px;padding:0 28px;font-size:15px;border-radius:11px;}
+
+.select{
+  height:32px;border-radius:8px;border:1px solid var(--border);background:var(--panel);
+  color:var(--text);padding:0 8px;font-size:13px;cursor:pointer;outline:none;
+}
+
+.icon-btn{
+  width:32px;height:32px;border-radius:8px;border:1px solid var(--border);
+  background:var(--panel);color:var(--text);cursor:pointer;
+  display:inline-flex;align-items:center;justify-content:center;transition:.15s;
+}
+.icon-btn:hover{background:var(--hover);}
+
+.breadcrumb{
+  display:flex;align-items:center;gap:6px;padding:9px 16px;font-size:13px;
+  color:var(--text-dim);border-bottom:1px solid var(--border);
+  overflow-x:auto;white-space:nowrap;flex-shrink:0;
+}
+.breadcrumb::-webkit-scrollbar{height:0;}
+.crumb{cursor:pointer;padding:2px 6px;border-radius:6px;transition:.15s;}
+.crumb:hover{background:var(--hover);color:var(--text);}
+.crumb.current{color:var(--text);font-weight:600;cursor:default;}
+.crumb.current:hover{background:transparent;}
+.crumb-sep{opacity:.4;}
+
+/* ---------- 文件列表 ---------- */
+.file-list{flex:1;overflow-y:auto;padding:12px 16px;}
+.file-list.list{display:flex;flex-direction:column;gap:2px;}
+.file-list.list .file-item{display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:9px;cursor:pointer;}
+.file-list.list .file-item:hover{background:var(--hover);}
+.file-list.list .file-item.selected{background:var(--accent-soft);}
+
+.file-list.grid{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));
+  gap:12px;align-content:start;
+}
+.file-list.grid .file-item{
+  display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 8px;
+  border-radius:12px;cursor:pointer;border:1px solid transparent;text-align:center;
+}
+.file-list.grid .file-item:hover{background:var(--hover);}
+.file-list.grid .file-item.selected{background:var(--accent-soft);border-color:var(--accent);}
+.file-list.grid .fi-meta{display:none;}
+.file-list.grid .fi-info{width:100%;}
+.file-list.grid .fi-name{width:100%;}
+
+.fi-icon{flex-shrink:0;display:flex;align-items:center;justify-content:center;color:var(--text-dim);}
+.fi-info{min-width:0;flex:1;overflow:hidden;}
+.fi-name{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.fi-meta{font-size:11.5px;color:var(--text-dim);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.fi-path{font-size:11px;color:var(--text-dim);opacity:.8;flex-shrink:0;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+
+.empty{
+  padding:60px 20px;text-align:center;color:var(--text-dim);font-size:13.5px;grid-column:1/-1;
+}
+
+/* ---------- 空状态 ---------- */
+.empty-state{
+  flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:10px;padding:40px;text-align:center;
+}
+.empty-state .big-icon{opacity:.85;color:var(--text-dim);display:flex;align-items:center;justify-content:center;}
+.empty-state h2{margin:8px 0 0;font-size:19px;}
+.empty-state p{margin:0;color:var(--text-dim);font-size:13.5px;max-width:420px;line-height:1.7;}
+.empty-state .hint{font-size:12px;opacity:.75;margin-top:14px;}
+.empty-state .btn{margin-top:16px;}
+
+/* ---------- 弹窗 ---------- */
+.backdrop{
+  position:fixed;inset:0;background:rgba(15,23,42,.45);backdrop-filter:blur(2px);
+  display:none;align-items:center;justify-content:center;z-index:100;padding:20px;
+}
+.backdrop.open{display:flex;animation:fade .15s ease;}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+
+.modal{
+  background:var(--panel);border-radius:14px;box-shadow:var(--shadow);
+  border:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;
+  animation:pop .18s cubic-bezier(.2,.9,.3,1.2);
+}
+@keyframes pop{from{transform:scale(.96);opacity:0}to{transform:scale(1);opacity:1}}
+
+.modal.editor{width:min(920px,100%);height:min(680px,100%);}
+.modal-head{
+  display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--border);
+  flex-shrink:0;
+}
+.modal-icon{display:flex;align-items:center;justify-content:center;color:var(--text-dim);}
+.name-input{
+  flex:1;height:34px;border:1px solid transparent;border-radius:8px;background:transparent;
+  color:var(--text);font-size:14px;font-weight:600;padding:0 8px;outline:none;min-width:0;
+}
+.name-input[readonly]{cursor:default;}
+.badge{
+  font-size:11px;padding:3px 9px;border-radius:20px;background:var(--accent-soft);
+  color:var(--accent);font-weight:600;flex-shrink:0;
+}
+.badge.view{background:var(--hover);color:var(--text-dim);}
+
+#editorText{
+  flex:1;width:100%;border:none;outline:none;resize:none;padding:16px 18px;
+  background:var(--panel);color:var(--text);font-size:14px;line-height:1.75;
+  font-family:"SF Mono",Consolas,"Courier New",monospace;min-height:0;
+}
+#editorText[readonly]{background:var(--bg);cursor:default;}
+
+.modal-foot{
+  display:flex;align-items:center;gap:10px;padding:10px 14px;
+  border-top:1px solid var(--border);flex-shrink:0;
+}
+.meta{font-size:12px;color:var(--text-dim);}
+
+.modal.dialog{width:min(430px,100%);padding:20px;}
+.modal.dialog h3{margin:0 0 14px;font-size:16px;}
+.dialog-msg{font-size:13.5px;line-height:1.7;color:var(--text-dim);margin-bottom:16px;white-space:pre-wrap;}
+.dialog-msg .prop-row{display:flex;gap:10px;padding:5px 0;border-bottom:1px dashed var(--border);}
+.dialog-msg .prop-row:last-child{border-bottom:none;}
+.dialog-msg .prop-row b{color:var(--text-dim);font-weight:500;min-width:70px;flex-shrink:0;}
+.dialog-msg .prop-row span{color:var(--text);word-break:break-all;}
+.dialog-field{margin-bottom:16px;}
+.dialog-field label{display:block;font-size:12.5px;color:var(--text-dim);margin-bottom:6px;}
+.dialog-field input{
+  width:100%;height:38px;border-radius:9px;border:1px solid var(--border);
+  background:var(--bg);color:var(--text);padding:0 12px;outline:none;font-size:14px;
+}
+.dialog-field input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);}
+.dialog-actions{display:flex;justify-content:flex-end;gap:10px;}
+.btn.danger{background:var(--danger);border-color:var(--danger);color:#fff;}
+
+/* ---------- 右键菜单 ---------- */
+.ctx-menu{
+  position:fixed;display:none;z-index:200;min-width:176px;padding:6px;
+  background:var(--panel);border:1px solid var(--border);border-radius:11px;
+  box-shadow:var(--shadow);
+}
+.ctx-item{
+  width:100%;display:flex;align-items:center;gap:9px;padding:8px 10px;
+  border:none;background:transparent;color:var(--text);font-size:13px;
+  border-radius:7px;cursor:pointer;text-align:left;
+}
+.ctx-item:hover{background:var(--hover);}
+.ctx-item.danger{color:var(--danger);}
+.ctx-item.danger:hover{background:rgba(229,72,77,.12);}
+.ctx-icon{width:18px;display:flex;align-items:center;justify-content:center;color:var(--text-dim);}
+.ctx-item.danger .ctx-icon{color:var(--danger);}
+.ctx-sep{height:1px;background:var(--border);margin:5px 8px;}
+
+/* ---------- Toast ---------- */
+.toast{
+  position:fixed;left:50%;bottom:34px;transform:translate(-50%,20px);
+  background:var(--text);color:var(--bg);padding:10px 20px;border-radius:10px;
+  font-size:13px;opacity:0;pointer-events:none;transition:.25s;z-index:300;
+  box-shadow:var(--shadow);max-width:80vw;text-align:center;
+}
+.toast.show{opacity:1;transform:translate(-50%,0);}
+
+::-webkit-scrollbar{width:10px;height:10px;}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:6px;border:2px solid transparent;background-clip:padding-box;}
+::-webkit-scrollbar-thumb:hover{background:var(--text-dim);background-clip:padding-box;}
+::-webkit-scrollbar-track{background:transparent;}
+
+@media(max-width:700px){
+  .sidebar{display:none;}
+  .logo span:last-child{display:none;}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="logo"><span data-icon="folder"></span><span>文件管理器</span></div>
+    <div class="search-wrap">
+      <span class="search-icon" data-icon="search"></span>
+      <input id="searchInput" placeholder="搜索文件名或内容… (Ctrl+F)" autocomplete="off" disabled>
+      <button class="search-clear" id="searchClear" title="清除搜索"><span data-icon="x"></span></button>
+    </div>
+    <div class="top-actions">
+      <button class="btn primary" id="btnOpen"><span data-icon="folder-open"></span>打开文件夹</button>
+      <button class="icon-btn" id="btnTheme" title="切换主题"></button>
+    </div>
+  </header>
+
+  <div class="body" id="workspace" style="display:none">
+    <aside class="sidebar">
+      <div class="sidebar-title">目录</div>
+      <div id="tree"></div>
+    </aside>
+
+    <main class="main">
+      <div class="toolbar">
+        <button class="btn" id="btnNewFile"><span data-icon="file-plus"></span>新建文件</button>
+        <button class="btn" id="btnNewFolder"><span data-icon="folder-plus"></span>新建文件夹</button>
+        <button class="btn" id="btnUpload"><span data-icon="upload"></span>上传</button>
+        <button class="btn" id="btnPaste" disabled><span data-icon="clipboard"></span>粘贴</button>
+        <span class="spacer"></span>
+        <button class="btn icon" id="btnRefresh" title="刷新"><span data-icon="refresh"></span></button>
+        <select id="sortSelect" class="select">
+          <option value="name">按名称</option>
+          <option value="time">按时间</option>
+          <option value="size">按大小</option>
+        </select>
+        <button class="btn icon" id="btnView" title="切换视图"></button>
+      </div>
+      <div class="breadcrumb" id="breadcrumb"></div>
+      <div class="file-list list" id="fileList"></div>
+    </main>
+  </div>
+
+  <div class="empty-state" id="emptyState">
+    <div class="big-icon" data-icon="folder-open"></div>
+    <h2>还没有打开文件夹</h2>
+    <p>选择一个本地文件夹，直接管理你电脑上的真实文件：编辑、保存、搜索、重命名、删除……</p>
+    <button class="btn primary big" id="btnOpenBig">打开文件夹</button>
+    <p class="hint">需要 Chrome / Edge 等支持 File System Access API 的浏览器</p>
+  </div>
+</div>
+
+<input type="file" id="fileInput" multiple hidden>
+
+<!-- 编辑器 -->
+<div class="backdrop" id="editorBackdrop">
+  <div class="modal editor">
+    <div class="modal-head">
+      <span class="modal-icon" id="editorIcon"></span>
+      <input id="editorName" class="name-input" readonly>
+      <span class="badge" id="editorMode">编辑模式</span>
+      <button class="icon-btn" id="editorClose" title="关闭"><span data-icon="x"></span></button>
+    </div>
+    <textarea id="editorText" spellcheck="false" placeholder="在这里输入内容…"></textarea>
+    <div class="modal-foot">
+      <span class="meta" id="editorMeta"></span>
+      <span class="spacer"></span>
+      <button class="btn" id="btnSaveAs"><span data-icon="save"></span>另存为</button>
+      <button class="btn primary" id="btnSave"><span data-icon="save"></span>保存 (Ctrl+S)</button>
+    </div>
+  </div>
+</div>
+
+<!-- 通用对话框 -->
+<div class="backdrop" id="dialogBackdrop">
+  <div class="modal dialog">
+    <h3 id="dialogTitle">标题</h3>
+    <div id="dialogMessage" class="dialog-msg"></div>
+    <div id="dialogField" class="dialog-field">
+      <label id="dialogLabel"></label>
+      <input id="dialogInput" spellcheck="false">
+    </div>
+    <div class="dialog-actions">
+      <button class="btn" id="dialogCancel">取消</button>
+      <button class="btn primary" id="dialogOk">确定</button>
+    </div>
+  </div>
+</div>
+
+<div class="ctx-menu" id="ctxMenu"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* =========================================================
+   常量 & 状态
+   ========================================================= */
+const $  = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+
+let rootHandle   = null;
+let currentDir   = null;
+let pathStack    = [];
+let selectedKey  = null;
+let clipboard    = null;
+let searchQuery  = '';
+let searchResults = [];
+let viewMode     = 'list';
+let sortBy       = 'name';
+let theme        = 'light';
+const treeExpanded = new Set();
+
+const LS_PREFS = 'fsm_prefs_v1';
+
+/* =========================================================
+   SVG 图标定义（全部自制 path）
+   ========================================================= */
+const ICONS = {
+  'folder':
+    '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  'folder-open':
+    '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v1H3z"/>' +
+    '<path d="M3 10h18l-1.8 8.5a2 2 0 0 1-2 1.5H6.8a2 2 0 0 1-2-1.5z"/>',
+  'folder-plus':
+    '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>' +
+    '<path d="M12 11v6M9 14h6"/>',
+  'file':
+    '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/>' +
+    '<path d="M14 3v5h5"/>',
+  'file-text':
+    '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/>' +
+    '<path d="M14 3v5h5"/>' +
+    '<path d="M9 13h6M9 17h6M9 9h2"/>',
+  'file-code':
+    '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/>' +
+    '<path d="M14 3v5h5"/>' +
+    '<path d="M10 12l-2 2 2 2M14 12l2 2-2 2"/>',
+  'file-image':
+    '<rect x="3" y="4" width="18" height="16" rx="2"/>' +
+    '<circle cx="8.5" cy="9.5" r="1.5"/>' +
+    '<path d="M21 16l-5-5-5 5-3-3-3 3"/>',
+  'file-archive':
+    '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/>' +
+    '<path d="M14 3v5h5"/>' +
+    '<path d="M10 4v2M10 6v2M10 8v2M10 10v2"/>',
+  'file-audio':
+    '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/>' +
+    '<path d="M14 3v5h5"/>' +
+    '<path d="M11 17v-5l4-1v4"/>' +
+    '<circle cx="10" cy="17" r="1.5"/>' +
+    '<circle cx="14" cy="16" r="1.5"/>',
+  'file-video':
+    '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/>' +
+    '<path d="M14 3v5h5"/>' +
+    '<path d="M10 12l5 3-5 3z"/>',
+  'file-spreadsheet':
+    '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/>' +
+    '<path d="M14 3v5h5"/>' +
+    '<path d="M8 12h8M8 15h8M8 18h8M11 12v6M15 12v6"/>',
+  'file-plus':
+    '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/>' +
+    '<path d="M14 3v5h5"/>' +
+    '<path d="M12 11v6M9 14h6"/>',
+  'home':
+    '<path d="M3 11l9-7 9 7"/>' +
+    '<path d="M5 10v10h14V10"/>' +
+    '<path d="M10 20v-6h4v6"/>',
+  'search':
+    '<circle cx="11" cy="11" r="7"/>' +
+    '<path d="M20 20l-4-4"/>',
+  'x':
+    '<path d="M6 6l12 12M18 6L6 18"/>',
+  'moon':
+    '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
+  'sun':
+    '<circle cx="12" cy="12" r="4"/>' +
+    '<path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  'plus':
+    '<path d="M12 5v14M5 12h14"/>',
+  'upload':
+    '<path d="M12 16V5"/>' +
+    '<path d="M8 9l4-4 4 4"/>' +
+    '<path d="M4 19h16"/>',
+  'download':
+    '<path d="M12 5v11"/>' +
+    '<path d="M8 12l4 4 4-4"/>' +
+    '<path d="M4 19h16"/>',
+  'clipboard':
+    '<rect x="9" y="2" width="6" height="4" rx="1"/>' +
+    '<path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>',
+  'refresh':
+    '<path d="M21 12a9 9 0 1 1-2.6-6.4"/>' +
+    '<path d="M21 3v5h-5"/>',
+  'list':
+    '<path d="M8 6h13M8 12h13M8 18h13"/>' +
+    '<circle cx="4" cy="6" r="1"/>' +
+    '<circle cx="4" cy="12" r="1"/>' +
+    '<circle cx="4" cy="18" r="1"/>',
+  'grid':
+    '<rect x="3" y="3" width="7" height="7" rx="1.5"/>' +
+    '<rect x="14" y="3" width="7" height="7" rx="1.5"/>' +
+    '<rect x="3" y="14" width="7" height="7" rx="1.5"/>' +
+    '<rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  'edit':
+    '<path d="M17 3l4 4L8 20H4v-4z"/>' +
+    '<path d="M14 6l4 4"/>',
+  'eye':
+    '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/>' +
+    '<circle cx="12" cy="12" r="3"/>',
+  'tag':
+    '<path d="M20 12l-8 8-9-9V4h7l10 8z"/>' +
+    '<circle cx="7.5" cy="7.5" r="1.5"/>',
+  'copy':
+    '<rect x="9" y="9" width="11" height="11" rx="2"/>' +
+    '<path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
+  'scissors':
+    '<circle cx="6" cy="6" r="3"/>' +
+    '<circle cx="6" cy="18" r="3"/>' +
+    '<path d="M8.5 8.5L20 20M8.5 15.5L20 4"/>',
+  'info':
+    '<circle cx="12" cy="12" r="9"/>' +
+    '<path d="M12 16v-5M12 8v.01"/>',
+  'trash':
+    '<path d="M3 6h18"/>' +
+    '<path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/>' +
+    '<path d="M6 6l1 14a2 2 0 0 0 2 1.5h6a2 2 0 0 0 2-1.5l1-14"/>' +
+    '<path d="M10 11v6M14 11v6"/>',
+  'chevron-right':
+    '<path d="M9 6l6 6-6 6"/>',
+  'chevron-down':
+    '<path d="M6 9l6 6 6-6"/>',
+  'save':
+    '<path d="M5 3h11l3 3v15a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/>' +
+    '<path d="M8 3v6h8V3"/>' +
+    '<path d="M8 21v-7h8v7"/>'
+};
+
+/* =========================================================
+   生成 SVG 字符串
+   —— 同时给 width/height 属性作为兜底，
+      CSS 的 width/height 会覆盖它（CSS 优先级更高）
+   ========================================================= */
+function iconHtml(name, size = 16) {
+  const p = ICONS[name] || ICONS.file;
+  return `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" ` +
+         `fill="none" stroke="currentColor" stroke-width="1.8" ` +
+         `stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+}
+
+function makeIcon(name, size) {
+  const wrap = document.createElement('div');
+  wrap.innerHTML = iconHtml(name, size);
+  return wrap.firstElementChild;
+}
+
+/* 关键修复：保留外层元素，把 SVG 塞进去，而不是 replaceWith 掉它。
+   这样 .search-icon .ic / .big-icon .ic 这类选择器才继续生效。 */
+function hydrateIcons(root = document) {
+  root.querySelectorAll('[data-icon]').forEach(el => {
+    const iconName = el.dataset.icon;
+    el.removeAttribute('data-icon');
+    el.innerHTML = iconHtml(iconName);
+  });
+}
+
+/* =========================================================
+   文件类型 → 图标名
+   ========================================================= */
+function fileIconName(name) {
+  const ext = (name.split('.').pop() || '').toLowerCase();
+  const map = {
+    txt:'file-text', md:'file-text', log:'file-text', rtf:'file-text',
+    js:'file-code', mjs:'file-code', cjs:'file-code', ts:'file-code',
+    jsx:'file-code', tsx:'file-code', json:'file-code', html:'file-code',
+    htm:'file-code', css:'file-code', scss:'file-code', sass:'file-code',
+    less:'file-code', py:'file-code', java:'file-code', c:'file-code',
+    cpp:'file-code', h:'file-code', go:'file-code', rs:'file-code',
+    rb:'file-code', php:'file-code', sh:'file-code', bash:'file-code',
+    xml:'file-code', yml:'file-code', yaml:'file-code', sql:'file-code',
+    vue:'file-code', svelte:'file-code',
+    jpg:'file-image', jpeg:'file-image', png:'file-image', gif:'file-image',
+    svg:'file-image', webp:'file-image', bmp:'file-image', ico:'file-image',
+    pdf:'file-text',
+    zip:'file-archive', rar:'file-archive', '7z':'file-archive',
+    tar:'file-archive', gz:'file-archive', bz2:'file-archive',
+    mp3:'file-audio', wav:'file-audio', flac:'file-audio', ogg:'file-audio',
+    m4a:'file-audio', aac:'file-audio',
+    mp4:'file-video', mov:'file-video', avi:'file-video', mkv:'file-video',
+    webm:'file-video', flv:'file-video',
+    csv:'file-spreadsheet', xls:'file-spreadsheet', xlsx:'file-spreadsheet',
+    ods:'file-spreadsheet'
+  };
+  return map[ext] || 'file';
+}
+
+/* =========================================================
+   工具
+   ========================================================= */
+function fmtTime(ts) {
+  if (!ts) return '—';
+  const d = new Date(ts), p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function fmtSize(n) {
+  if (n === null || n === undefined) return '—';
+  if (n < 1024) return n + ' B';
+  if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+  if (n < 1073741824) return (n / 1048576).toFixed(2) + ' MB';
+  return (n / 1073741824).toFixed(2) + ' GB';
+}
+function pathKey(path) {
+  return path.map(p => p.name).join('/');
+}
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  }[c]));
+}
+
+let toastTimer;
+function toast(msg) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 1900);
+}
+
+/* =========================================================
+   偏好设置
+   ========================================================= */
+function loadPrefs() {
+  try {
+    const p = JSON.parse(localStorage.getItem(LS_PREFS) || '{}');
+    viewMode = p.viewMode || 'list';
+    sortBy   = p.sortBy || 'name';
+    theme    = p.theme || 'light';
+  } catch (e) {}
+}
+function savePrefs() {
+  try {
+    localStorage.setItem(LS_PREFS, JSON.stringify({ viewMode, sortBy, theme }));
+  } catch (e) {}
+}
+function applyTheme() {
+  document.documentElement.dataset.theme = theme;
+  updateThemeButton();
+}
+function updateThemeButton() {
+  const btn = $('#btnTheme');
+  btn.innerHTML = '';
+  btn.appendChild(makeIcon(theme === 'dark' ? 'sun' : 'moon'));
+}
+
+/* =========================================================
+   IndexedDB：记住上次打开的文件夹
+   ========================================================= */
+const IDB_NAME = 'fsm_handles', IDB_STORE = 'handles';
+
+function openIDB() {
+  return new Promise((res, rej) => {
+    const req = indexedDB.open(IDB_NAME, 1);
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains(IDB_STORE)) {
+        req.result.createObjectStore(IDB_STORE);
+      }
+    };
+    req.onsuccess = () => res(req.result);
+    req.onerror = () => rej(req.error);
+  });
+}
+async function idbSet(key, val) {
+  const db = await openIDB();
+  return new Promise((res, rej) => {
+    const tx = db.transaction(IDB_STORE, 'readwrite');
+    tx.objectStore(IDB_STORE).put(val, key);
+    tx.oncomplete = () => res();
+    tx.onerror = () => rej(tx.error);
+  });
+}
+async function idbGet(key) {
+  const db = await openIDB();
+  return new Promise((res, rej) => {
+    const tx = db.transaction(IDB_STORE, 'readonly');
+    const req = tx.objectStore(IDB_STORE).get(key);
+    req.onsuccess = () => res(req.result);
+    req.onerror = () => rej(req.error);
+  });
+}
+
+/* =========================================================
+   文件系统辅助
+   ========================================================= */
+async function ensurePermission(handle, mode = 'readwrite') {
+  try {
+    if (typeof handle.queryPermission === 'function') {
+      const p = await handle.queryPermission({ mode });
+      if (p === 'granted') return true;
+    }
+    if (typeof handle.requestPermission === 'function') {
+      const p = await handle.requestPermission({ mode });
+      return p === 'granted';
+    }
+    return true;
+  } catch (e) { return false; }
+}
+
+async function entryExists(dir, name) {
+  try { await dir.getFileHandle(name); return true; } catch (e) {}
+  try { await dir.getDirectoryHandle(name); return true; } catch (e) {}
+  return false;
+}
+
+async function uniqueName(dir, name) {
+  if (!(await entryExists(dir, name))) return name;
+  const m = name.match(/^(.*?)(\.[^.]+)?$/);
+  const stem = m[1] || name, ext = m[2] || '';
+  let i = 1, candidate;
+  do { candidate = `${stem} (${i})${ext}`; i++; }
+  while (await entryExists(dir, candidate));
+  return candidate;
+}
+
+async function readDirItems(dirHandle) {
+  const items = [];
+  try {
+    for await (const h of dirHandle.values()) {
+      let size = null, mtime = null;
+      if (h.kind === 'file') {
+        try {
+          const f = await h.getFile();
+          size = f.size;
+          mtime = f.lastModified;
+        } catch (e) {}
+      }
+      items.push({ handle: h, name: h.name, kind: h.kind, size, mtime });
+    }
+  } catch (e) {
+    toast('读取目录失败：' + e.message);
+  }
+  return items;
+}
+
+function sortItems(items) {
+  const arr = items.slice();
+  arr.sort((a, b) => {
+    if (a.kind !== b.kind) return a.kind === 'directory' ? -1 : 1;
+    if (sortBy === 'time') return (b.mtime || 0) - (a.mtime || 0);
+    if (sortBy === 'size') return (b.size || 0) - (a.size || 0);
+    return a.name.localeCompare(b.name, 'zh-Hans-CN');
+  });
+  return arr;
+}
+
+async function copyEntry(srcHandle, destDir, destName) {
+  if (srcHandle.kind === 'file') {
+    const f = await srcHandle.getFile();
+    const fh = await destDir.getFileHandle(destName, { create: true });
+    const w = await fh.createWritable();
+    await w.write(f);
+    await w.close();
+  } else {
+    const dh = await destDir.getDirectoryHandle(destName, { create: true });
+    for await (const child of srcHandle.values()) {
+      await copyEntry(child, dh, child.name);
+    }
+  }
+}
+
+async function moveEntry(handle, srcDir, destDir, newName) {
+  if (typeof handle.move === 'function') {
+    try {
+      if (destDir === srcDir) await handle.move(newName);
+      else await handle.move(destDir, newName);
+      return;
+    } catch (e) {}
+  }
+  await copyEntry(handle, destDir, newName);
+  await srcDir.removeEntry(handle.name, { recursive: true });
+}
+
+/* =========================================================
+   打开 / 切换根目录
+   ========================================================= */
+async function pickFolder() {
+  if (!window.showDirectoryPicker) {
+    await showInfo('浏览器不支持',
+      '当前浏览器不支持 File System Access API。\n\n请使用 Chrome / Edge 等基于 Chromium 的浏览器，并确保在 https 或 localhost 下打开本页面。');
+    return;
+  }
+  try {
+    const handle = await window.showDirectoryPicker({ mode: 'readwrite', id: 'fsm-root' });
+    await setRoot(handle);
+  } catch (e) {
+    if (e.name !== 'AbortError') toast('打开失败：' + e.message);
+  }
+}
+
+async function setRoot(handle, silent) {
+  const ok = await ensurePermission(handle, 'readwrite');
+  if (!ok) { toast('需要读写权限才能管理文件'); return; }
+
+  rootHandle = handle;
+  currentDir = handle;
+  pathStack = [{ handle, name: handle.name }];
+  selectedKey = null;
+  clipboard = null;
+  treeExpanded.clear();
+  clearSearch(true);
+
+  try { await idbSet('root', handle); } catch (e) {}
+
+  $('#workspace').style.display = 'flex';
+  $('#emptyState').style.display = 'none';
+  $('#searchInput').disabled = false;
+
+  await refresh();
+  if (!silent) toast('已打开：' + handle.name);
+}
+
+/* =========================================================
+   导航
+   ========================================================= */
+async function goToPath(path) {
+  pathStack = path;
+  currentDir = path[path.length - 1].handle;
+  selectedKey = null;
+  clearSearch(true);
+  await refresh();
+}
+
+async function navigateInto(handle, name) {
+  await goToPath([...pathStack, { handle, name }]);
+}
+
+async function openSearchResult(item) {
+  if (item.kind === 'file') {
+    await openFile(item.handle, item.name, 'edit');
+    return;
+  }
+  try {
+    const path = [{ handle: rootHandle, name: rootHandle.name }];
+    let h = rootHandle;
+    for (const part of item.pathParts) {
+      h = await h.getDirectoryHandle(part);
+      path.push({ handle: h, name: part });
+    }
+    clearSearch(true);
+    await goToPath(path);
+  } catch (e) {
+    toast('无法打开：' + e.message);
+  }
+}
+
+/* =========================================================
+   渲染
+   ========================================================= */
+async function refresh() {
+  applyTheme();
+  if (!rootHandle) {
+    $('#workspace').style.display = 'none';
+    $('#emptyState').style.display = 'flex';
+    return;
+  }
+  $('#workspace').style.display = 'flex';
+  $('#emptyState').style.display = 'none';
+  $('#searchInput').disabled = false;
+
+  renderBreadcrumb();
+  await Promise.all([renderTree(), renderFileList()]);
+  updateToolbar();
+}
+
+function renderBreadcrumb() {
+  const bc = $('#breadcrumb');
+  bc.innerHTML = '';
+
+  if (searchQuery) {
+    const el = document.createElement('span');
+    el.className = 'crumb current';
+    el.textContent = `搜索结果：“${searchQuery}”`;
+    bc.appendChild(el);
+    return;
+  }
+
+  pathStack.forEach((p, i) => {
+    if (i) {
+      const sep = document.createElement('span');
+      sep.className = 'crumb-sep';
+      sep.textContent = '›';
+      bc.appendChild(sep);
+    }
+    const el = document.createElement('span');
+    const isLast = i === pathStack.length - 1;
+    el.className = 'crumb' + (isLast ? ' current' : '');
+    el.textContent = p.name;
+    if (!isLast) el.onclick = () => goToPath(pathStack.slice(0, i + 1));
+    bc.appendChild(el);
+  });
+}
+
+async function renderTree() {
+  const box = $('#tree');
+  box.innerHTML = '';
+  if (!rootHandle) return;
+
+  const buildNode = async (handle, name, depth, container, path) => {
+    const key = pathKey(path);
+    const row = document.createElement('div');
+    row.className = 'tree-item';
+    row.style.paddingLeft = (10 + depth * 15) + 'px';
+    if (pathKey(pathStack) === key) row.classList.add('active');
+
+    const arrow = document.createElement('span');
+    arrow.className = 'ti-arrow';
+    arrow.appendChild(makeIcon(treeExpanded.has(key) ? 'chevron-down' : 'chevron-right'));
+
+    const icon = document.createElement('span');
+    icon.className = 'ti-icon';
+    icon.appendChild(makeIcon(depth === 0 ? 'home' : 'folder'));
+
+    const nm = document.createElement('span');
+    nm.className = 'ti-name';
+    nm.textContent = name;
+    nm.title = name;
+
+    row.append(arrow, icon, nm);
+    container.appendChild(row);
+
+    const childBox = document.createElement('div');
+    childBox.style.display = 'none';
+    container.appendChild(childBox);
+
+    let loaded = false;
+
+    const loadChildren = async () => {
+      if (loaded) return;
+      loaded = true;
+      try {
+        const dirs = [];
+        for await (const h of handle.values()) {
+          if (h.kind === 'directory') dirs.push(h);
+        }
+        dirs.sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN'));
+        if (!dirs.length) {
+          const e = document.createElement('div');
+          e.className = 'tree-empty';
+          e.textContent = '空';
+          childBox.appendChild(e);
+        } else {
+          for (const d of dirs) {
+            await buildNode(d, d.name, depth + 1, childBox, [...path, { handle: d, name: d.name }]);
+          }
+        }
+      } catch (e) {
+        const err = document.createElement('div');
+        err.className = 'tree-empty';
+        err.textContent = '读取失败';
+        childBox.appendChild(err);
+      }
+    };
+
+    const toggle = async (e) => {
+      if (e) e.stopPropagation();
+      if (treeExpanded.has(key)) {
+        treeExpanded.delete(key);
+        arrow.innerHTML = '';
+        arrow.appendChild(makeIcon('chevron-right'));
+        childBox.style.display = 'none';
+      } else {
+        treeExpanded.add(key);
+        arrow.innerHTML = '';
+        arrow.appendChild(makeIcon('chevron-down'));
+        childBox.style.display = '';
+        await loadChildren();
+      }
+    };
+
+    arrow.onclick = toggle;
+    row.onclick = async () => {
+      if (!treeExpanded.has(key)) await toggle();
+      await goToPath(path);
+    };
+
+    if (treeExpanded.has(key)) {
+      childBox.style.display = '';
+      await loadChildren();
+    }
+  };
+
+  await buildNode(rootHandle, rootHandle.name, 0, box, [{ handle: rootHandle, name: rootHandle.name }]);
+}
+
+async function renderFileList() {
+  const box = $('#fileList');
+  box.className = 'file-list ' + (viewMode === 'grid' ? 'grid' : 'list');
+  box.innerHTML = '';
+
+  if (searchQuery) {
+    if (!searchResults.length) {
+      box.innerHTML = '<div class="empty">没有找到匹配的文件</div>';
+      return;
+    }
+    const frag = document.createDocumentFragment();
+    searchResults.forEach(item => frag.appendChild(makeFileItem(item, true)));
+    box.appendChild(frag);
+    return;
+  }
+
+  const items = sortItems(await readDirItems(currentDir));
+  if (!items.length) {
+    box.innerHTML = '<div class="empty">这个文件夹是空的，点击「新建文件」开始吧</div>';
+    return;
+  }
+
+  const frag = document.createDocumentFragment();
+  items.forEach(item => frag.appendChild(makeFileItem(item, false)));
+  box.appendChild(frag);
+}
+
+function makeFileItem(item, isSearch) {
+  const key = isSearch ? (item.pathParts.join('/') + '/' + item.name) : item.name;
+  const el = document.createElement('div');
+  el.className = 'file-item' + (selectedKey === key ? ' selected' : '');
+  el.dataset.key = key;
+
+  const icon = document.createElement('div');
+  icon.className = 'fi-icon';
+  icon.appendChild(makeIcon(item.kind === 'directory' ? 'folder' : fileIconName(item.name)));
+
+  const info = document.createElement('div');
+  info.className = 'fi-info';
+
+  const nm = document.createElement('div');
+  nm.className = 'fi-name';
+  nm.textContent = item.name;
+  nm.title = item.name;
+
+  const meta = document.createElement('div');
+  meta.className = 'fi-meta';
+  if (item.kind === 'directory') {
+    meta.textContent = '文件夹';
+  } else {
+    meta.textContent = `${fmtSize(item.size)} · ${fmtTime(item.mtime)}`;
+  }
+
+  info.append(nm, meta);
+  el.append(icon, info);
+
+  if (isSearch) {
+    const pathEl = document.createElement('div');
+    pathEl.className = 'fi-path';
+    pathEl.textContent = item.pathParts.join(' / ');
+    el.appendChild(pathEl);
+  }
+
+  el.addEventListener('click', () => {
+    selectedKey = key;
+    updateSelection();
+  });
+
+  el.addEventListener('dblclick', () => {
+    if (isSearch) openSearchResult(item);
+    else if (item.kind === 'directory') navigateInto(item.handle, item.name);
+    else openFile(item.handle, item.name, 'edit');
+  });
+
+  el.addEventListener('contextmenu', e => showContextMenu(e, item, isSearch));
+
+  return el;
+}
+
+function updateSelection() {
+  $$('.file-item').forEach(el => {
+    el.classList.toggle('selected', el.dataset.key === selectedKey);
+  });
+}
+
+function updateToolbar() {
+  $('#btnPaste').disabled = !clipboard;
+  $('#sortSelect').value = sortBy;
+  const viewBtn = $('#btnView');
+  viewBtn.innerHTML = '';
+  viewBtn.appendChild(makeIcon(viewMode === 'grid' ? 'list' : 'grid'));
+}
+
+/* =========================================================
+   编辑器
+   ========================================================= */
+const editorState = { open: false, mode: 'edit', handle: null, name: '' };
+
+async function openFile(handle, name, mode = 'edit') {
+  let text = '';
+  try {
+    const file = await handle.getFile();
+
+    if (file.size > 10 * 1024 * 1024) {
+      await showInfo('文件过大',
+        `「${name}」大小为 ${fmtSize(file.size)}，超过 10MB，无法在编辑器中打开。\n\n可以在文件管理器中下载后用其他工具打开。`);
+      return;
+    }
+
+    const headBuf = await file.slice(0, 2048).arrayBuffer();
+    const head = new Uint8Array(headBuf);
+    if (head.includes(0)) {
+      await showInfo('二进制文件',
+        `「${name}」是二进制文件（${fmtSize(file.size)}），无法以文本方式编辑。`);
+      return;
+    }
+
+    text = await file.text();
+  } catch (e) {
+    toast('读取失败：' + e.message);
+    return;
+  }
+
+  editorState.open = true;
+  editorState.mode = mode;
+  editorState.handle = handle;
+  editorState.name = name;
+
+  const iconBox = $('#editorIcon');
+  iconBox.innerHTML = '';
+  iconBox.appendChild(makeIcon(fileIconName(name)));
+
+  $('#editorName').value = name;
+  $('#editorText').value = text;
+
+  const readonly = mode === 'view';
+  $('#editorText').readOnly = readonly;
+  $('#editorMode').textContent = readonly ? '查看模式' : '编辑模式';
+  $('#editorMode').className = 'badge' + (readonly ? ' view' : '');
+  $('#btnSave').style.display = readonly ? 'none' : '';
+  $('#btnSaveAs').textContent = readonly ? '另存为副本' : '另存为';
+
+  updateEditorMeta();
+  $('#editorBackdrop').classList.add('open');
+  if (!readonly) setTimeout(() => $('#editorText').focus(), 60);
+}
+
+function closeEditor() {
+  editorState.open = false;
+  $('#editorBackdrop').classList.remove('open');
+}
+
+function updateEditorMeta() {
+  const v = $('#editorText').value;
+  $('#editorMeta').textContent = `${v.length} 字符 · ${v.split('\n').length} 行`;
+}
+
+async function saveEditor() {
+  if (!editorState.open || !editorState.handle) return;
+  try {
+    const w = await editorState.handle.createWritable();
+    await w.write($('#editorText').value);
+    await w.close();
+    toast('已保存：' + editorState.name);
+    await renderFileList();
+  } catch (e) {
+    toast('保存失败：' + e.message);
+  }
+}
+
+async function saveEditorAs() {
+  if (!editorState.open) return;
+  if (!window.showSaveFilePicker) {
+    toast('当前浏览器不支持另存为');
+    return;
+  }
+  try {
+    const newHandle = await window.showSaveFilePicker({ suggestedName: editorState.name });
+    const w = await newHandle.createWritable();
+    await w.write($('#editorText').value);
+    await w.close();
+
+    editorState.handle = newHandle;
+    editorState.name = newHandle.name;
+    $('#editorName').value = newHandle.name;
+    toast('已另存为：' + newHandle.name);
+    await renderFileList();
+  } catch (e) {
+    if (e.name !== 'AbortError') toast('另存失败：' + e.message);
+  }
+}
+
+/* =========================================================
+   文件操作
+   ========================================================= */
+async function newFile() {
+  const name = await askDialog({
+    title: '新建文件', label: '文件名', value: '未命名.txt', okText: '创建'
+  });
+  if (name === null) return;
+  let finalName = (name.trim() || '未命名.txt');
+  finalName = await uniqueName(currentDir, finalName);
+
+  try {
+    const fh = await currentDir.getFileHandle(finalName, { create: true });
+    await refresh();
+    await openFile(fh, finalName, 'edit');
+    toast('已创建：' + finalName);
+  } catch (e) {
+    toast('创建失败：' + e.message);
+  }
+}
+
+async function newFolder() {
+  const name = await askDialog({
+    title: '新建文件夹', label: '文件夹名称', value: '新建文件夹', okText: '创建'
+  });
+  if (name === null) return;
+  let finalName = (name.trim() || '新建文件夹');
+  finalName = await uniqueName(currentDir, finalName);
+
+  try {
+    await currentDir.getDirectoryHandle(finalName, { create: true });
+    await refresh();
+    toast('已创建文件夹：' + finalName);
+  } catch (e) {
+    toast('创建失败：' + e.message);
+  }
+}
+
+async function renameItem(item) {
+  const name = await askDialog({
+    title: '重命名', label: '新名称', value: item.name, okText: '确定'
+  });
+  if (name === null || !name.trim() || name.trim() === item.name) return;
+
+  let newName = name.trim();
+  if (await entryExists(currentDir, newName)) {
+    const overwrite = await confirmDialog(`「${newName}」已存在，是否覆盖？`, '覆盖');
+    if (!overwrite) return;
+    try { await currentDir.removeEntry(newName, { recursive: true }); } catch (e) {}
+  }
+
+  try {
+    await moveEntry(item.handle, currentDir, currentDir, newName);
+    await refresh();
+    toast('已重命名为：' + newName);
+  } catch (e) {
+    toast('重命名失败：' + e.message);
+  }
+}
+
+async function deleteItem(item) {
+  const extra = item.kind === 'directory' ? '（其中的所有内容也会被删除）' : '';
+  const ok = await confirmDialog(`确定要删除「${item.name}」吗？${extra}`, '删除');
+  if (!ok) return;
+
+  try {
+    await currentDir.removeEntry(item.name, { recursive: true });
+    if (selectedKey === item.name) selectedKey = null;
+    if (editorState.name === item.name) closeEditor();
+    await refresh();
+    toast('已删除：' + item.name);
+  } catch (e) {
+    toast('删除失败：' + e.message);
+  }
+}
+
+function copyItem(item, cut) {
+  clipboard = {
+    handle: item.handle,
+    name: item.name,
+    kind: item.kind,
+    srcDir: currentDir,
+    cut: !!cut
+  };
+  updateToolbar();
+  toast(cut ? '已剪切' : '已复制');
+}
+
+async function pasteItem() {
+  if (!clipboard) return;
+  const { handle, name, srcDir, cut } = clipboard;
+
+  if (cut && srcDir === currentDir) {
+    toast('已经在当前目录了');
+    return;
+  }
+
+  try {
+    const destName = await uniqueName(currentDir, name);
+    await copyEntry(handle, currentDir, destName);
+    if (cut) {
+      await srcDir.removeEntry(name, { recursive: true });
+      clipboard = null;
+    }
+    await refresh();
+    toast(cut ? '已移动到当前目录' : '已粘贴：' + destName);
+  } catch (e) {
+    toast('粘贴失败：' + e.message);
+  }
+}
+
+async function downloadItem(item) {
+  if (item.kind === 'directory') { toast('暂不支持下载文件夹'); return; }
+  try {
+    const file = await item.handle.getFile();
+    const url = URL.createObjectURL(file);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = item.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    toast('已下载：' + item.name);
+  } catch (e) {
+    toast('下载失败：' + e.message);
+  }
+}
+
+async function showProps(item) {
+  const rows = [
+    ['名称', item.name],
+    ['类型', item.kind === 'directory' ? '文件夹' : '文件']
+  ];
+  if (item.kind === 'file') {
+    rows.push(['大小', fmtSize(item.size) + `（${item.size} 字节）`]);
+    rows.push(['修改时间', fmtTime(item.mtime)]);
+  }
+  rows.push(['路径', pathStack.map(p => p.name).join(' / ') + ' / ' + item.name]);
+
+  const html = rows.map(([k, v]) =>
+    `<div class="prop-row"><b>${escapeHtml(k)}</b><span>${escapeHtml(String(v))}</span></div>`
+  ).join('');
+  await showInfo('属性', html);
+}
+
+/* =========================================================
+   搜索
+   ========================================================= */
+async function searchAll(query) {
+  const q = query.toLowerCase();
+  const results = [];
+  const MAX_RESULTS = 300;
+  const MAX_DEPTH = 8;
+
+  const walk = async (dirHandle, pathParts, depth) => {
+    if (results.length >= MAX_RESULTS || depth > MAX_DEPTH) return;
+    let entries = [];
+    try {
+      for await (const h of dirHandle.values()) entries.push(h);
+    } catch (e) { return; }
+
+    for (const h of entries) {
+      if (results.length >= MAX_RESULTS) return;
+
+      const nameMatch = h.name.toLowerCase().includes(q);
+      let contentMatch = false;
+
+      if (!nameMatch && h.kind === 'file') {
+        try {
+          const f = await h.getFile();
+          if (f.size > 0 && f.size < 1024 * 1024) {
+            const text = await f.text();
+            if (text.toLowerCase().includes(q)) contentMatch = true;
+          }
+        } catch (e) {}
+      }
+
+      if (nameMatch || contentMatch) {
+        let size = null, mtime = null;
+        if (h.kind === 'file') {
+          try { const f = await h.getFile(); size = f.size; mtime = f.lastModified; } catch (e) {}
+        }
+        results.push({
+          handle: h, name: h.name, kind: h.kind,
+          size, mtime, pathParts: [...pathParts]
+        });
+      }
+
+      if (h.kind === 'directory') {
+        await walk(h, [...pathParts, h.name], depth + 1);
+      }
+    }
+  };
+
+  await walk(rootHandle, [rootHandle.name], 0);
+  return results;
+}
+
+let searchTimer;
+$('#searchInput').addEventListener('input', e => {
+  const q = e.target.value.trim();
+  $('#searchClear').classList.toggle('show', q.length > 0);
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(async () => {
+    if (!q) {
+      clearSearch();
+      await renderFileList();
+      renderBreadcrumb();
+      return;
+    }
+    searchQuery = q;
+    $('#fileList').innerHTML = '<div class="empty">搜索中…</div>';
+    renderBreadcrumb();
+    searchResults = await searchAll(q);
+    await renderFileList();
+  }, 260);
+});
+
+$('#searchInput').addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    clearSearch();
+    renderFileList();
+    renderBreadcrumb();
+  }
+});
+
+$('#searchClear').addEventListener('click', () => {
+  clearSearch();
+  renderFileList();
+  renderBreadcrumb();
+  $('#searchInput').focus();
+});
+
+function clearSearch(silent) {
+  searchQuery = '';
+  searchResults = [];
+  $('#searchInput').value = '';
+  $('#searchClear').classList.remove('show');
+}
+
+/* =========================================================
+   右键菜单
+   ========================================================= */
+function showContextMenu(e, item, isSearch) {
+  e.preventDefault();
+  e.stopPropagation();
+
+  const menu = $('#ctxMenu');
+  menu.innerHTML = '';
+
+  const items = [];
+  if (item.kind === 'directory') {
+    items.push({
+      icon: 'folder-open', label: '打开',
+      fn: () => isSearch ? openSearchResult(item) : navigateInto(item.handle, item.name)
+    });
+  } else {
+    items.push({ icon: 'edit', label: '编辑', fn: () => openFile(item.handle, item.name, 'edit') });
+    items.push({ icon: 'eye',  label: '查看', fn: () => openFile(item.handle, item.name, 'view') });
+  }
+  items.push({ sep: true });
+  items.push({ icon: 'tag', label: '重命名', fn: () => renameItem(item) });
+  items.push({ icon: 'copy', label: '复制', fn: () => copyItem(item, false) });
+  items.push({ icon: 'scissors', label: '剪切', fn: () => copyItem(item, true) });
+  if (clipboard) items.push({ icon: 'clipboard', label: '粘贴到当前目录', fn: () => pasteItem() });
+  items.push({ sep: true });
+  if (item.kind === 'file') {
+    items.push({ icon: 'download', label: '下载', fn: () => downloadItem(item) });
+  }
+  items.push({ icon: 'info', label: '属性', fn: () => showProps(item) });
+  items.push({ sep: true });
+  items.push({ icon: 'trash', label: '删除', fn: () => deleteItem(item), danger: true });
+
+  items.forEach(it => {
+    if (it.sep) {
+      const s = document.createElement('div');
+      s.className = 'ctx-sep';
+      menu.appendChild(s);
+      return;
+    }
+    const b = document.createElement('button');
+    b.className = 'ctx-item' + (it.danger ? ' danger' : '');
+    const ic = document.createElement('span');
+    ic.className = 'ctx-icon';
+    ic.appendChild(makeIcon(it.icon));
+    const lb = document.createElement('span');
+    lb.textContent = it.label;
+    b.append(ic, lb);
+    b.onclick = () => { hideContextMenu(); it.fn(); };
+    menu.appendChild(b);
+  });
+
+  menu.style.display = 'block';
+  menu.style.left = '0px';
+  menu.style.top = '0px';
+  const rect = menu.getBoundingClientRect();
+
+  let x = e.clientX, y = e.clientY;
+  if (x + rect.width > window.innerWidth - 8) x = window.innerWidth - rect.width - 8;
+  if (y + rect.height > window.innerHeight - 8) y = window.innerHeight - rect.height - 8;
+  menu.style.left = Math.max(8, x) + 'px';
+  menu.style.top = Math.max(8, y) + 'px';
+}
+
+function hideContextMenu() { $('#ctxMenu').style.display = 'none'; }
+
+/* =========================================================
+   通用对话框
+   ========================================================= */
+let dialogResolver = null;
+let dialogKind = 'prompt';
+
+function resetDialog() {
+  $('#dialogCancel').style.display = '';
+  $('#dialogOk').classList.remove('danger');
+  $('#dialogMessage').innerHTML = '';
+}
+
+function askDialog({ title, label, value = '', okText = '确定' }) {
+  return new Promise(resolve => {
+    resetDialog();
+    dialogKind = 'prompt';
+    dialogResolver = resolve;
+    $('#dialogTitle').textContent = title;
+    $('#dialogField').style.display = '';
+    $('#dialogLabel').textContent = label || '';
+    $('#dialogInput').value = value;
+    $('#dialogMessage').style.display = 'none';
+    $('#dialogOk').textContent = okText;
+    $('#dialogBackdrop').classList.add('open');
+    setTimeout(() => { $('#dialogInput').focus(); $('#dialogInput').select(); }, 40);
+  });
+}
+
+function confirmDialog(message, okText = '确定') {
+  return new Promise(resolve => {
+    resetDialog();
+    dialogKind = 'confirm';
+    dialogResolver = resolve;
+    $('#dialogTitle').textContent = '请确认';
+    $('#dialogField').style.display = 'none';
+    $('#dialogMessage').style.display = '';
+    $('#dialogMessage').textContent = message;
+    $('#dialogOk').textContent = okText;
+    $('#dialogOk').classList.add('danger');
+    $('#dialogBackdrop').classList.add('open');
+    setTimeout(() => $('#dialogOk').focus(), 40);
+  });
+}
+
+function showInfo(title, message) {
+  return new Promise(resolve => {
+    resetDialog();
+    dialogKind = 'info';
+    dialogResolver = resolve;
+    $('#dialogTitle').textContent = title;
+    $('#dialogField').style.display = 'none';
+    $('#dialogMessage').style.display = '';
+    if (message.includes('prop-row')) {
+      $('#dialogMessage').innerHTML = message;
+    } else {
+      $('#dialogMessage').textContent = message;
+    }
+    $('#dialogOk').textContent = '关闭';
+    $('#dialogCancel').style.display = 'none';
+    $('#dialogBackdrop').classList.add('open');
+    setTimeout(() => $('#dialogOk').focus(), 40);
+  });
+}
+
+function closeDialog(result) {
+  $('#dialogBackdrop').classList.remove('open');
+  const r = dialogResolver;
+  dialogResolver = null;
+  if (r) r(result);
+}
+
+/* =========================================================
+   事件绑定
+   ========================================================= */
+$('#btnOpen').onclick = pickFolder;
+$('#btnOpenBig').onclick = pickFolder;
+
+$('#btnNewFile').onclick = newFile;
+$('#btnNewFolder').onclick = newFolder;
+$('#btnPaste').onclick = pasteItem;
+$('#btnRefresh').onclick = async () => { await refresh(); toast('已刷新'); };
+$('#btnUpload').onclick = () => $('#fileInput').click();
+
+$('#btnView').onclick = () => {
+  viewMode = viewMode === 'grid' ? 'list' : 'grid';
+  savePrefs();
+  updateToolbar();
+  renderFileList();
+};
+
+$('#sortSelect').onchange = e => {
+  sortBy = e.target.value;
+  savePrefs();
+  renderFileList();
+};
+
+$('#btnTheme').onclick = () => {
+  theme = theme === 'dark' ? 'light' : 'dark';
+  savePrefs();
+  applyTheme();
+};
+
+$('#fileInput').onchange = async e => {
+  const files = Array.from(e.target.files || []);
+  if (!files.length) return;
+  for (const f of files) {
+    try {
+      const name = await uniqueName(currentDir, f.name);
+      const fh = await currentDir.getFileHandle(name, { create: true });
+      const w = await fh.createWritable();
+      await w.write(f);
+      await w.close();
+    } catch (err) {
+      toast('导入失败：' + f.name);
+    }
+  }
+  e.target.value = '';
+  await refresh();
+  toast(`已导入 ${files.length} 个文件`);
+};
+
+/* ---- 编辑器事件 ---- */
+$('#editorClose').onclick = closeEditor;
+$('#btnSave').onclick = saveEditor;
+$('#btnSaveAs').onclick = saveEditorAs;
+$('#editorText').addEventListener('input', updateEditorMeta);
+$('#editorBackdrop').addEventListener('mousedown', e => {
+  if (e.target === $('#editorBackdrop')) closeEditor();
+});
+
+/* ---- 对话框事件 ---- */
+$('#dialogOk').onclick = () => {
+  if (dialogKind === 'prompt') closeDialog($('#dialogInput').value);
+  else if (dialogKind === 'confirm') closeDialog(true);
+  else closeDialog(true);
+};
+$('#dialogCancel').onclick = () => {
+  closeDialog(dialogKind === 'prompt' ? null : false);
+};
+$('#dialogInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); $('#dialogOk').click(); }
+});
+$('#dialogBackdrop').addEventListener('mousedown', e => {
+  if (e.target === $('#dialogBackdrop')) $('#dialogCancel').click();
+});
+
+/* ---- 全局 ---- */
+document.addEventListener('click', hideContextMenu);
+document.addEventListener('scroll', hideContextMenu, true);
+window.addEventListener('resize', hideContextMenu);
+
+$('#fileList').addEventListener('contextmenu', e => {
+  if (e.target === $('#fileList') || e.target.classList.contains('empty')) {
+    e.preventDefault();
+    hideContextMenu();
+  }
+});
+
+/* ---- 快捷键 ---- */
+document.addEventListener('keydown', e => {
+  const tag = (document.activeElement && document.activeElement.tagName) || '';
+  const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+  const modalOpen = $('#editorBackdrop').classList.contains('open') ||
+                    $('#dialogBackdrop').classList.contains('open');
+  const ctrl = e.ctrlKey || e.metaKey;
+
+  if (ctrl && e.key.toLowerCase() === 's') {
+    e.preventDefault();
+    if ($('#editorBackdrop').classList.contains('open')) {
+      if (editorState.mode === 'edit') saveEditor();
+    } else {
+      toast('没有正在编辑的文件');
+    }
+    return;
+  }
+
+  if (ctrl && e.key.toLowerCase() === 'f') {
+    e.preventDefault();
+    if (!rootHandle) { toast('请先打开文件夹'); return; }
+    $('#searchInput').focus();
+    $('#searchInput').select();
+    return;
+  }
+
+  if (ctrl && e.key.toLowerCase() === 'v' && !typing && !modalOpen && clipboard) {
+    e.preventDefault();
+    pasteItem();
+    return;
+  }
+
+  if (e.key === 'Escape') {
+    if ($('#ctxMenu').style.display === 'block') { hideContextMenu(); return; }
+    if ($('#editorBackdrop').classList.contains('open')) { closeEditor(); return; }
+    if (searchQuery) { clearSearch(); renderFileList(); renderBreadcrumb(); return; }
+  }
+
+  if (typing || modalOpen || !rootHandle) return;
+
+  if (e.key === 'F2' && selectedKey) {
+    e.preventDefault();
+    findItemByKey(selectedKey).then(it => { if (it) renameItem(it); });
+  }
+  if (e.key === 'Delete' && selectedKey) {
+    e.preventDefault();
+    findItemByKey(selectedKey).then(it => { if (it) deleteItem(it); });
+  }
+  if (e.key === 'Enter' && selectedKey) {
+    e.preventDefault();
+    findItemByKey(selectedKey).then(it => {
+      if (!it) return;
+      if (searchQuery) openSearchResult(it);
+      else if (it.kind === 'directory') navigateInto(it.handle, it.name);
+      else openFile(it.handle, it.name, 'edit');
+    });
+  }
+});
+
+async function findItemByKey(key) {
+  if (searchQuery) {
+    return searchResults.find(it => it.pathParts.join('/') + '/' + it.name === key) || null;
+  }
+  const items = await readDirItems(currentDir);
+  return items.find(it => it.name === key) || null;
+}
+
+/* =========================================================
+   启动
+   ========================================================= */
+async function init() {
+  loadPrefs();
+  hydrateIcons();      // 注意：现在会保留外层元素
+  applyTheme();
+
+  try {
+    const saved = await idbGet('root');
+    if (saved) {
+      const perm = await saved.queryPermission({ mode: 'readwrite' });
+      if (perm === 'granted') {
+        await setRoot(saved, true);
+        return;
+      }
+    }
+  } catch (e) {}
+
+  $('#workspace').style.display = 'none';
+  $('#emptyState').style.display = 'flex';
+}
+
+init();
+</script>
+</body>
+</html>
